@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tea Dispenser</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #f5f4f0;
+    --surface:  #ffffff;
+    --border:   rgba(0,0,0,0.10);
+    --border2:  rgba(0,0,0,0.18);
+    --text:     #1a1a1a;
+    --muted:    #6b6b6b;
+    --hint:     #9e9e9e;
+    --green:    #1D9E75;
+    --green-bg: #E1F5EE;
+    --green-dk: #085041;
+    --purple:   #534AB7;
+    --purple-bg:#EEEDFE;
+    --purple-dk:#26215C;
+    --amber:    #BA7517;
+    --amber-bg: #FAEEDA;
+    --amber-dk: #412402;
+    --red:      #A32D2D;
+    --red-bg:   #FCEBEB;
+    --radius:   14px;
+    --radius-sm:8px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- top bar ---- */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .topbar-title { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+  .status-pill {
+    font-size: 12px; font-weight: 500;
+    padding: 4px 12px; border-radius: 99px;
+    background: var(--green-bg); color: var(--green-dk);
+    transition: all 0.3s;
+  }
+  .status-pill.busy   { background: var(--amber-bg); color: var(--amber-dk); }
+  .status-pill.error  { background: var(--red-bg);   color: var(--red); }
+
+  /* ---- tabs ---- */
+  .tabs {
+    display: flex;
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    padding: 0 16px;
+  }
+  .tab {
+    flex: 1; text-align: center;
+    padding: 12px 8px;
+    font-size: 14px; font-weight: 500; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    background: none; border-top: none; border-left: none; border-right: none;
+  }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+  /* ---- pages ---- */
+  .page { display: none; flex: 1; padding: 20px 16px; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .page.active { display: flex; }
+
+  /* ---- cards ---- */
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .card-label {
+    font-size: 11px; color: var(--hint);
+    text-transform: uppercase; letter-spacing: 0.06em;
+    margin-bottom: 12px;
+  }
+
+  /* ---- tea buttons ---- */
+  .tea-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tea-btn {
+    background: var(--surface); border: 0.5px solid var(--border2);
+    border-radius: var(--radius); padding: 18px 12px;
+    text-align: center; cursor: pointer; transition: all 0.15s;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .tea-btn:active { transform: scale(0.97); }
+  .tea-btn.sel-green { border: 2px solid var(--green); background: var(--green-bg); }
+  .tea-btn.sel-black { border: 2px solid var(--purple); background: var(--purple-bg); }
+  .tea-icon { font-size: 32px; }
+  .tea-name { font-size: 15px; font-weight: 600; }
+  .tea-vol  { font-size: 12px; color: var(--muted); }
+
+  /* ---- sugar buttons ---- */
+  .sugar-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+  .sugar-btn {
+    background: var(--surface); border: 0.5px solid var(--border2);
+    border-radius: var(--radius-sm); padding: 12px 4px;
+    text-align: center; cursor: pointer; transition: all 0.15s;
+  }
+  .sugar-btn:active { transform: scale(0.96); }
+  .sugar-btn.sel { border: 2px solid var(--amber); background: var(--amber-bg); }
+  .dots { display: flex; justify-content: center; gap: 3px; margin-bottom: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border2); }
+  .dot.on { background: var(--amber); }
+  .sugar-name { font-size: 12px; font-weight: 600; }
+  .sugar-ml   { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* ---- dispense button ---- */
+  .dispense-btn {
+    width: 100%; padding: 18px;
+    background: var(--green); color: #fff;
+    border: none; border-radius: var(--radius);
+    font-size: 16px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s;
+    opacity: 0.35;
+  }
+  .dispense-btn.ready  { opacity: 1; }
+  .dispense-btn:active { transform: scale(0.98); }
+  .dispense-btn:disabled { cursor: not-allowed; opacity: 0.35; transform: none; }
+
+  /* ---- progress ---- */
+  .progress-wrap { display: none; }
+  .progress-wrap.show { display: block; }
+  .prog-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .prog-track { background: var(--bg); border-radius: 99px; height: 8px; overflow: hidden; }
+  .prog-bar   { height: 100%; border-radius: 99px; background: var(--green); width: 0%; transition: width 0.15s linear; }
+
+  /* ---- order summary ---- */
+  .summary { display: none; }
+  .summary.show { display: block; }
+  .sum-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 14px; }
+  .sum-row:not(:last-child) { border-bottom: 0.5px solid var(--border); }
+  .sum-label { color: var(--muted); }
+  .sum-val   { font-weight: 600; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 99px; font-weight: 500; }
+  .badge-green  { background: var(--green-bg);  color: var(--green-dk); }
+  .badge-purple { background: var(--purple-bg); color: var(--purple-dk); }
+  .badge-amber  { background: var(--amber-bg);  color: var(--amber-dk); }
+
+  /* ---- message bar ---- */
+  .msg-bar {
+    margin-top: 4px;
+    background: var(--green-bg); color: var(--green-dk);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px; font-size: 13px;
+    display: none;
+  }
+  .msg-bar.show  { display: block; }
+  .msg-bar.error { background: var(--red-bg); color: var(--red); }
+
+  /* ---- settings page ---- */
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 0; font-size: 14px;
+  }
+  .setting-row:not(:last-child) { border-bottom: 0.5px solid var(--border); }
+  .setting-label { font-weight: 500; }
+  .setting-sub   { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .setting-val   { font-size: 13px; color: var(--muted); font-family: monospace; }
+  .sm-btn {
+    font-size: 13px; padding: 7px 14px;
+    background: var(--bg); border: 0.5px solid var(--border2);
+    border-radius: var(--radius-sm); cursor: pointer; font-weight: 500;
+    transition: all 0.15s;
+  }
+  .sm-btn:active { transform: scale(0.97); }
+  .sm-btn.danger { color: var(--red); border-color: var(--red); }
+
+  /* ---- calibrate modal ---- */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45);
+    align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 24px 20px; width: 90%; max-width: 360px;
+  }
+  .modal h3 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+  .modal p  { font-size: 14px; color: var(--muted); margin-bottom: 16px; line-height: 1.5; }
+  .modal input {
+    width: 100%; padding: 12px 14px;
+    border: 0.5px solid var(--border2); border-radius: var(--radius-sm);
+    font-size: 16px; margin-bottom: 14px; background: var(--bg);
+  }
+  .modal-btns { display: flex; gap: 10px; }
+  .modal-btns button { flex: 1; padding: 12px; border-radius: var(--radius-sm); font-size: 15px; font-weight: 600; cursor: pointer; border: none; }
+  .btn-cancel { background: var(--bg); color: var(--muted); }
+  .btn-ok     { background: var(--green); color: #fff; }
+
+  /* ---- log ---- */
+  .log-area {
+    background: var(--bg); border-radius: var(--radius-sm);
+    border: 0.5px solid var(--border);
+    padding: 10px 12px; max-height: 160px; overflow-y: auto;
+    font-size: 12px; font-family: monospace; color: var(--muted);
+  }
+  .log-line { padding: 2px 0; }
+
+  /* ---- speed slider ---- */
+  .speed-row { display: flex; align-items: center; gap: 12px; }
+  .speed-row input[type=range] { flex: 1; }
+  .speed-row span { font-size: 14px; font-weight: 600; min-width: 36px; text-align: right; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="topbar-title">🍵 Tea Dispenser</span>
+  <span class="status-pill" id="status-pill">Ready</span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('brew')">Brew</button>
+  <button class="tab" onclick="showTab('settings')">Settings</button>
+  <button class="tab" onclick="showTab('log')">Log</button>
+</div>
+
+<!-- ============================================================ BREW TAB -->
+<div class="page active" id="page-brew">
+
+  <div class="card">
+    <div class="card-label">Select tea</div>
+    <div class="tea-grid">
+      <button class="tea-btn" id="btn-green" onclick="selectTea('green_tea')">
+        <span class="tea-icon">🍵</span>
+        <span class="tea-name">Green tea</span>
+        <span class="tea-vol">300 ml</span>
+      </button>
+      <button class="tea-btn" id="btn-black" onclick="selectTea('black_tea')">
+        <span class="tea-icon">☕</span>
+        <span class="tea-name">Black tea</span>
+        <span class="tea-vol">300 ml</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Sugar level</div>
+    <div class="sugar-grid">
+      <button class="sugar-btn" id="s0" onclick="selectSugar(0,0,'None')">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="sugar-name">None</div><div class="sugar-ml">0 ml</div>
+      </button>
+      <button class="sugar-btn" id="s1" onclick="selectSugar(1,20,'Light')">
+        <div class="dots"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="sugar-name">Light</div><div class="sugar-ml">20 ml</div>
+      </button>
+      <button class="sugar-btn" id="s2" onclick="selectSugar(2,50,'Medium')">
+        <div class="dots"><span class="dot on"></span><span class="dot on"></span><span class="dot"></span></div>
+        <div class="sugar-name">Medium</div><div class="sugar-ml">50 ml</div>
+      </button>
+      <button class="sugar-btn" id="s3" onclick="selectSugar(3,70,'Sweet')">
+        <div class="dots"><span class="dot on"></span><span class="dot on"></span><span class="dot on"></span></div>
+        <div class="sugar-name">Sweet</div><div class="sugar-ml">70 ml</div>
+      </button>
+    </div>
+  </div>
+
+  <div class="card summary" id="order-summary">
+    <div class="card-label">Your order</div>
+    <div class="sum-row"><span class="sum-label">Tea</span><span class="sum-val" id="sum-tea">—</span></div>
+    <div class="sum-row"><span class="sum-label">Sugar</span><span class="sum-val" id="sum-sugar">—</span></div>
+    <div class="sum-row"><span class="sum-label">Total</span><span class="sum-val" id="sum-total">—</span></div>
+  </div>
+
+  <div class="card progress-wrap" id="progress-wrap">
+    <div class="prog-label"><span id="prog-text">Dispensing…</span><span id="prog-pct">0%</span></div>
+    <div class="prog-track"><div class="prog-bar" id="prog-bar"></div></div>
+  </div>
+
+  <div class="msg-bar" id="msg-bar"></div>
+
+  <button class="dispense-btn" id="dispense-btn" onclick="dispense()" disabled>
+    Select tea and sugar to begin
+  </button>
+
+</div>
+
+<!-- ========================================================= SETTINGS TAB -->
+<div class="page" id="page-settings">
+
+  <div class="card">
+    <div class="card-label">Pump speed</div>
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">PWM duty cycle</div>
+        <div class="setting-sub">Higher = faster dispensing. Calibrate after changing.</div>
+      </div>
+    </div>
+    <div class="speed-row">
+      <input type="range" min="30" max="100" step="1" value="80" id="speed-slider"
+             oninput="document.getElementById('speed-out').textContent=this.value+'%'">
+      <span id="speed-out">80%</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Prime pumps</div>
+    <div class="setting-row">
+      <div><div class="setting-label">Green tea pump</div><div class="setting-sub">Run 3s to fill tube</div></div>
+      <button class="sm-btn" onclick="prime('green_tea')">Prime</button>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Black tea pump</div><div class="setting-sub">Run 3s to fill tube</div></div>
+      <button class="sm-btn" onclick="prime('black_tea')">Prime</button>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Sugar pump</div><div class="setting-sub">Run 3s to fill tube</div></div>
+      <button class="sm-btn" onclick="prime('sugar')">Prime</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Calibrate pumps</div>
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Green tea pump</div>
+        <div class="setting-sub" id="cal-green">— ml/s</div>
+      </div>
+      <button class="sm-btn" onclick="openCalibrate('green_tea')">Calibrate</button>
+    </div>
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Black tea pump</div>
+        <div class="setting-sub" id="cal-black">— ml/s</div>
+      </div>
+      <button class="sm-btn" onclick="openCalibrate('black_tea')">Calibrate</button>
+    </div>
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Sugar pump</div>
+        <div class="setting-sub" id="cal-sugar">— ml/s</div>
+      </div>
+      <button class="sm-btn" onclick="openCalibrate('sugar')">Calibrate</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">System</div>
+    <div class="setting-row">
+      <div><div class="setting-label">Shutdown Pi</div><div class="setting-sub">Safely powers off the Raspberry Pi</div></div>
+      <button class="sm-btn danger" onclick="shutdown()">Shutdown</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============================================================ LOG TAB -->
+<div class="page" id="page-log">
+  <div class="card" style="flex:1;">
+    <div class="card-label">Event log</div>
+    <div class="log-area" id="log-area"></div>
+  </div>
+</div>
+
+<!-- ======================================================== CALIBRATE MODAL -->
+<div class="modal-overlay" id="cal-modal">
+  <div class="modal">
+    <h3 id="cal-title">Calibrate pump</h3>
+    <p id="cal-desc">Place the output tube in a measuring cylinder, then tap Start. The pump will run for 10 seconds. Measure the ml collected and enter it below.</p>
+    <div id="cal-step1">
+      <button class="btn-ok" style="width:100%;padding:14px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;border:none;background:var(--green);color:#fff;margin-bottom:10px;" onclick="startCalibrate()">Start pump (10s)</button>
+      <button class="btn-cancel" style="width:100%;padding:12px;border-radius:10px;font-size:14px;cursor:pointer;border:none;background:var(--bg);color:var(--muted);" onclick="closeModal()">Cancel</button>
+    </div>
+    <div id="cal-step2" style="display:none;">
+      <input type="number" id="cal-ml-input" placeholder="ml collected (e.g. 25)" min="1" step="0.1">
+      <div class="modal-btns">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-ok" onclick="submitCalibrate()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = window.location.origin;
+  let selTea = null, selSugar = null, selSugarMl = 0, selSugarLabel = '';
+  let calPump = null, calDuration = 10;
+  let polling = null;
+
+  // ---- Tab switching ----
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      const names = ['brew','settings','log'];
+      t.classList.toggle('active', names[i] === name);
+    });
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+  }
+
+  // ---- Tea selection ----
+  function selectTea(type) {
+    selTea = type;
+    document.getElementById('btn-green').className = 'tea-btn' + (type === 'green_tea' ? ' sel-green' : '');
+    document.getElementById('btn-black').className = 'tea-btn' + (type === 'black_tea' ? ' sel-black' : '');
+    updateUI();
+  }
+
+  // ---- Sugar selection ----
+  function selectSugar(idx, ml, label) {
+    selSugar = idx; selSugarMl = ml; selSugarLabel = label;
+    [0,1,2,3].forEach(i => document.getElementById('s'+i).className = 'sugar-btn' + (i === idx ? ' sel' : ''));
+    updateUI();
+  }
+
+  function updateUI() {
+    const ready = selTea !== null && selSugar !== null;
+    const btn   = document.getElementById('dispense-btn');
+    const sum   = document.getElementById('order-summary');
+
+    if (ready) {
+      const teaLabel  = selTea === 'green_tea' ? 'Green tea' : 'Black tea';
+      const totalMl   = 300 + selSugarMl;
+      const badgeCls  = selTea === 'green_tea' ? 'badge-green' : 'badge-purple';
+      document.getElementById('sum-tea').innerHTML   = `<span class="badge ${badgeCls}">${teaLabel}</span>`;
+      document.getElementById('sum-sugar').innerHTML = `<span class="badge badge-amber">${selSugarLabel} (${selSugarMl} ml)</span>`;
+      document.getElementById('sum-total').textContent = totalMl + ' ml';
+      sum.classList.add('show');
+      btn.textContent = `Dispense — ${teaLabel}, ${selSugarLabel} sugar`;
+      btn.classList.add('ready');
+      btn.disabled = false;
+    } else {
+      sum.classList.remove('show');
+      btn.textContent = 'Select tea and sugar to begin';
+      btn.classList.remove('ready');
+      btn.disabled = true;
+    }
+  }
+
+  // ---- Dispense ----
+  async function dispense() {
+    if (!selTea || selSugar === null) return;
+    const speed = parseInt(document.getElementById('speed-slider').value);
+    const res = await fetch(`${API}/dispense`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ tea: selTea, sugar: selSugar, speed })
+    });
+    const data = await res.json();
+    if (!data.ok) { showMsg(data.error, true); return; }
+    startPolling();
+  }
+
+  // ---- Progress polling ----
+  function startPolling() {
+    clearInterval(polling);
+    let pct = 0;
+    document.getElementById('progress-wrap').classList.add('show', 'card');
+    document.getElementById('dispense-btn').disabled = true;
+    document.getElementById('msg-bar').classList.remove('show');
+
+    const steps = [
+      { text: 'Sucking from tea barrel…', target: 60, ms: 1800 },
+      { text: 'Adding sugar…',            target: 90, ms: 900  },
+      { text: 'Finishing pour…',          target: 99, ms: 500  },
+    ];
+    let stepIdx = 0, stepStart = Date.now();
+
+    polling = setInterval(() => {
+      const step = steps[stepIdx];
+      const frac = Math.min((Date.now() - stepStart) / step.ms, 1);
+      const prev = stepIdx > 0 ? steps[stepIdx-1].target : 0;
+      pct = Math.round(prev + frac * (step.target - prev));
+      document.getElementById('prog-bar').style.width = pct + '%';
+      document.getElementById('prog-pct').textContent = pct + '%';
+      document.getElementById('prog-text').textContent = step.text;
+
+      if (frac >= 1 && stepIdx < steps.length - 1) { stepIdx++; stepStart = Date.now(); }
+    }, 80);
+
+    // Poll server status to know when done
+    const statusPoll = setInterval(async () => {
+      try {
+        const r = await fetch(`${API}/status`);
+        const s = await r.json();
+        updateCalReadouts(s.ml_per_second);
+        setPill(s.status, s.message);
+        if (!s.busy) {
+          clearInterval(polling);
+          clearInterval(statusPoll);
+          document.getElementById('prog-bar').style.width = '100%';
+          document.getElementById('prog-pct').textContent = '100%';
+          setTimeout(() => {
+            document.getElementById('progress-wrap').classList.remove('show','card');
+            document.getElementById('prog-bar').style.width = '0%';
+            document.getElementById('dispense-btn').disabled = false;
+            if (s.status === 'error') showMsg(s.message, true);
+            else showMsg(s.message, false);
+            addLog(s.message);
+          }, 600);
+        }
+      } catch(e) {}
+    }, 500);
+  }
+
+  function setPill(status, msg) {
+    const pill = document.getElementById('status-pill');
+    pill.textContent = msg.length > 28 ? msg.slice(0,28)+'…' : msg;
+    pill.className = 'status-pill' + (status === 'idle' ? '' : status === 'error' ? ' error' : ' busy');
+  }
+
+  function showMsg(text, isError) {
+    const bar = document.getElementById('msg-bar');
+    bar.textContent = text;
+    bar.className = 'msg-bar show' + (isError ? ' error' : '');
+    setTimeout(() => bar.classList.remove('show'), 4000);
+  }
+
+  // ---- Prime ----
+  async function prime(pump) {
+    const res  = await fetch(`${API}/prime`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pump, seconds:3, speed:50}) });
+    const data = await res.json();
+    addLog(data.ok ? `Priming ${pump}…` : `Prime error: ${data.error}`);
+    if (data.ok) pollUntilIdle();
+  }
+
+  function pollUntilIdle() {
+    const iv = setInterval(async () => {
+      const r = await fetch(`${API}/status`);
+      const s = await r.json();
+      setPill(s.status, s.message);
+      if (!s.busy) { clearInterval(iv); addLog(s.message); }
+    }, 500);
+  }
+
+  // ---- Calibrate modal ----
+  function openCalibrate(pump) {
+    calPump = pump;
+    const label = pump.replace('_', ' ');
+    document.getElementById('cal-title').textContent = `Calibrate ${label}`;
+    document.getElementById('cal-step1').style.display = 'block';
+    document.getElementById('cal-step2').style.display = 'none';
+    document.getElementById('cal-ml-input').value = '';
+    document.getElementById('cal-modal').classList.add('show');
+  }
+
+  async function startCalibrate() {
+    document.getElementById('cal-step1').style.display = 'none';
+    document.getElementById('cal-desc').textContent = `Pump is running for ${calDuration}s. Watch the measuring cylinder…`;
+    await fetch(`${API}/calibrate/start`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pump: calPump, speed:100, duration: calDuration}) });
+    setTimeout(() => {
+      document.getElementById('cal-desc').textContent = 'Pump stopped. Enter the ml you collected in the cylinder.';
+      document.getElementById('cal-step2').style.display = 'block';
+    }, (calDuration + 0.5) * 1000);
+  }
+
+  async function submitCalibrate() {
+    const ml = parseFloat(document.getElementById('cal-ml-input').value);
+    if (!ml || ml <= 0) { alert('Enter a valid ml value'); return; }
+    const res  = await fetch(`${API}/calibrate/result`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pump: calPump, ml, duration: calDuration}) });
+    const data = await res.json();
+    if (data.ok) {
+      addLog(`Calibrated ${calPump}: ${data.ml_per_second.toFixed(3)} ml/s`);
+      updateCalReadouts({[calPump]: data.ml_per_second});
+    }
+    closeModal();
+  }
+
+  function closeModal() { document.getElementById('cal-modal').classList.remove('show'); }
+
+  function updateCalReadouts(mlps) {
+    if (!mlps) return;
+    if (mlps.green_tea) document.getElementById('cal-green').textContent = mlps.green_tea.toFixed(3) + ' ml/s';
+    if (mlps.black_tea) document.getElementById('cal-black').textContent = mlps.black_tea.toFixed(3) + ' ml/s';
+    if (mlps.sugar)     document.getElementById('cal-sugar').textContent = mlps.sugar.toFixed(3) + ' ml/s';
+  }
+
+  // ---- Log ----
+  function addLog(msg) {
+    const area = document.getElementById('log-area');
+    const t = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.textContent = `[${t}] ${msg}`;
+    area.prepend(line);
+  }
+
+  // ---- Shutdown ----
+  async function shutdown() {
+    if (!confirm('Shut down the Raspberry Pi?')) return;
+    await fetch(`${API}/shutdown`, {method:'POST'});
+    showMsg('Shutting down…', false);
+  }
+
+  // ---- Init ----
+  (async () => {
+    try {
+      const r = await fetch(`${API}/status`);
+      const s = await r.json();
+      setPill(s.status, s.message);
+      updateCalReadouts(s.ml_per_second);
+      addLog('Connected to dispenser');
+    } catch(e) {
+      addLog('Could not reach server — is it running?');
+    }
+  })();
+</script>
+</body>
+</html>
